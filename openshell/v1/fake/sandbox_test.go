@@ -1105,3 +1105,21 @@ func TestSandboxRootfsTarStaging(t *testing.T) {
 	assert.Nil(t, slot)
 	assert.True(t, types.IsUnavailable(err), "%v", err)
 }
+
+func TestCopySandbox_DeepCopiesServiceURLMaps(t *testing.T) {
+	original := &types.Sandbox{
+		Name:                   "sb",
+		ServiceURLs:            map[string]string{"": "https://app.example.test/"},
+		ApplicationServiceURLs: map[string]string{"": "https://app.example.test/"},
+		GatewayServiceURLs:     map[string]string{"": "https://gw.example.test/sb/"},
+	}
+
+	cp := copySandbox(original)
+	cp.ServiceURLs[""] = "changed"
+	cp.ApplicationServiceURLs[""] = "changed"
+	cp.GatewayServiceURLs[""] = "changed"
+
+	assert.Equal(t, "https://app.example.test/", original.ServiceURLs[""])
+	assert.Equal(t, "https://app.example.test/", original.ApplicationServiceURLs[""])
+	assert.Equal(t, "https://gw.example.test/sb/", original.GatewayServiceURLs[""])
+}
