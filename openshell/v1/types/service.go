@@ -22,7 +22,8 @@ const (
 	// ServiceBackendHTTPVersionHTTP1 connects to the service with cleartext HTTP/1.1.
 	ServiceBackendHTTPVersionHTTP1 ServiceBackendHTTPVersion = 1
 	// ServiceBackendHTTPVersionHTTP2 connects to the service with cleartext
-	// HTTP/2 with prior knowledge, for backends such as gRPC servers.
+	// HTTP/2 with prior knowledge, for backends such as gRPC servers. The
+	// gateway refuses it unless its supervisor application listener is enabled.
 	ServiceBackendHTTPVersionHTTP2 ServiceBackendHTTPVersion = 2
 )
 
@@ -48,8 +49,9 @@ type ServiceEndpoint struct {
 	// ApplicationURL is the configured public application address. Keep its
 	// port as given. Empty when the gateway has no application ingress.
 	ApplicationURL string
-	// GatewayURL is the gateway-routed address, available alongside any
-	// application ingress.
+	// GatewayURL is the gateway-routed address. Empty when gateway service
+	// routing is disabled and for HTTP/2 backends, which are reachable at
+	// ApplicationURL only.
 	GatewayURL        string
 	Workspace         string
 	AuthorizationMode ServiceAuthorizationMode

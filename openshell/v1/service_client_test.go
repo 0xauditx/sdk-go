@@ -64,9 +64,13 @@ func (s *mockServiceServer) ExposeService(_ context.Context, req *pb.ExposeServi
 			AuthorizationMode:  req.GetAuthorizationMode(),
 			BackendHttpVersion: req.GetBackendHttpVersion(),
 		},
-		GatewayUrl: "https://gw.example.com/" + req.GetSandbox() + "/" + req.GetName(),
 	}
-	if req.GetDomain() {
+	// Like the gateway, HTTP/2 backends have an application address only.
+	http2 := req.GetBackendHttpVersion() == pb.ServiceBackendHttpVersion_SERVICE_BACKEND_HTTP_VERSION_HTTP2
+	if !http2 {
+		resp.GatewayUrl = "https://gw.example.com/" + req.GetSandbox() + "/" + req.GetName()
+	}
+	if req.GetDomain() || http2 {
 		resp.Url = "https://" + req.GetName() + ".example.com"
 		resp.ApplicationUrl = resp.Url
 	}
@@ -202,8 +206,8 @@ func TestServiceExpose_BackendHTTP2(t *testing.T) {
 	assert.Equal(t, pb.ServiceBackendHttpVersion_SERVICE_BACKEND_HTTP_VERSION_HTTP2, mock.lastExpose.GetBackendHttpVersion())
 	assert.Equal(t, pb.ServiceAuthorizationMode_SERVICE_AUTHORIZATION_MODE_STRIP, mock.lastExpose.GetAuthorizationMode())
 	assert.Equal(t, ServiceBackendHTTPVersionHTTP2, ep.BackendHTTPVersion)
-	assert.Empty(t, ep.ApplicationURL)
-	assert.Equal(t, "https://gw.example.com/web-app/grpc", ep.GatewayURL)
+	assert.Equal(t, "https://grpc.example.com", ep.ApplicationURL)
+	assert.Empty(t, ep.GatewayURL)
 }
 
 func TestServiceExpose_NoDomain(t *testing.T) {
