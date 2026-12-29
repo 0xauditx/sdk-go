@@ -5,11 +5,13 @@ package v1
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/ai-openshell/sdk-go/openshell/v1/internal/converter"
 	"github.com/ai-openshell/sdk-go/openshell/v1/internal/options"
@@ -97,8 +99,17 @@ func (t *tcpClient) Listen(ctx context.Context, workspace, sandboxName string, r
 		}
 	}
 
-	cfg := listenConfig{bindAddress: "127.0.0.1"}
+	cfg := listenConfig{
+		bindAddress:          "127.0.0.1",
+		halfCloseIdleTimeout: defaultHalfCloseIdleTimeout,
+	}
 	options.Apply(&cfg, opts)
+	if cfg.halfCloseIdleTimeout < 0 {
+		return nil, &StatusError{
+			Code:    ErrorInvalidArgument,
+			Message: "half-close idle timeout must not be negative",
+		}
+	}
 
 	if cfg.useSSHTunnel && t.ssh == nil {
 		return nil, &StatusError{
@@ -215,29 +226,167 @@ func (tl *tunnelListener) serve(local net.Conn) {
 }
 
 // bridge copies data bidirectionally between the local connection and the
-// tunnel until either side closes, then closes both.
+// tunnel. A clean local EOF half-closes the tunnel's write side so the client
+// can still receive the response. Tunnel EOF means the RPC has finished;
+// after delivering the response, close both sides to unblock the local read.
+// Errors, listener cancellation, and the half-close idle limit close both sides.
 func (tl *tunnelListener) bridge(local net.Conn, tunnel io.ReadWriteCloser) {
-	defer func() { _ = local.Close() }()
-	defer func() { _ = tunnel.Close() }()
+	closeBoth := sync.OnceFunc(func() {
+		_ = local.Close()
+		_ = tunnel.Close()
+	})
+	defer closeBoth()
 
-	done := make(chan struct{}, 2)
-
-	// Local → tunnel
+	done := make(chan struct{})
+	defer close(done)
+	uploadDone := make(chan struct{})
+	reply := &tcpReplyWriter{conn: local, idleTimeout: tl.cfg.halfCloseIdleTimeout}
+	// Local reads and writes do not observe context cancellation. Close both
+	// sides explicitly on cancellation or after an idle half-close drain.
 	go func() {
-		_, _ = io.Copy(tunnel, local)
-		done <- struct{}{}
+		var timer *time.Timer
+		var timerCh <-chan time.Time
+		uploadFinished := (<-chan struct{})(uploadDone)
+		defer func() {
+			if timer != nil {
+				timer.Stop()
+			}
+		}()
+		for {
+			select {
+			case <-tl.ctx.Done():
+				closeBoth()
+				return
+			case <-done:
+				return
+			case <-uploadFinished:
+				uploadFinished = nil
+				if tl.cfg.halfCloseIdleTimeout > 0 {
+					if err := reply.startDrain(); err != nil {
+						closeBoth()
+						return
+					}
+					timer = time.NewTimer(tl.cfg.halfCloseIdleTimeout)
+					timerCh = timer.C
+				}
+			case <-timerCh:
+				remaining, writing := reply.idleState()
+				if writing {
+					// The write deadline exposes partial progress. Let Write
+					// decide whether to retry instead of racing its return.
+					timer.Reset(tl.cfg.halfCloseIdleTimeout)
+					continue
+				}
+				if remaining > 0 {
+					timer.Reset(remaining)
+					continue
+				}
+				closeBoth()
+				return
+			}
+		}
 	}()
 
-	// Tunnel → local
 	go func() {
-		_, _ = io.Copy(local, tunnel)
-		done <- struct{}{}
+		defer close(uploadDone)
+		_, err := io.Copy(tunnel, local)
+		if err == nil {
+			err = halfClose(tunnel)
+		}
+		if err != nil {
+			closeBoth()
+		}
 	}()
 
-	<-done
-	_ = local.Close()
-	_ = tunnel.Close()
-	<-done
+	var dst io.Writer = local
+	if tl.cfg.halfCloseIdleTimeout > 0 {
+		dst = reply
+	}
+	_, _ = io.Copy(dst, tunnel)
+	closeBoth()
+	<-uploadDone
+}
+
+// tcpReplyWriter uses socket deadlines to expose progress inside a blocked
+// write. After local EOF, partial timeout writes renew the idle interval and
+// retry only the unwritten suffix. A zero-progress timeout ends the bridge.
+type tcpReplyWriter struct {
+	conn        net.Conn
+	idleTimeout time.Duration
+	mu          sync.Mutex
+	draining    bool
+	writing     bool
+	lastWrite   time.Time
+}
+
+func (w *tcpReplyWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	w.writing = true
+	w.mu.Unlock()
+	defer func() {
+		w.mu.Lock()
+		w.writing = false
+		w.mu.Unlock()
+	}()
+
+	total := 0
+	for len(p) > 0 {
+		w.mu.Lock()
+		var err error
+		if w.draining {
+			err = w.conn.SetWriteDeadline(w.lastWrite.Add(w.idleTimeout))
+		}
+		w.mu.Unlock()
+		if err != nil {
+			return total, err
+		}
+
+		n, err := w.conn.Write(p)
+		total += n
+		p = p[n:]
+		w.mu.Lock()
+		if n > 0 {
+			w.lastWrite = time.Now()
+		}
+		draining := w.draining
+		w.mu.Unlock()
+		if err != nil {
+			var netErr net.Error
+			if !draining || n == 0 || !errors.As(err, &netErr) || !netErr.Timeout() {
+				return total, err
+			}
+		} else if n == 0 {
+			return total, io.ErrShortWrite
+		}
+	}
+	return total, nil
+}
+
+func (w *tcpReplyWriter) startDrain() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.draining = true
+	w.lastWrite = time.Now()
+	// This also bounds a write that was already pending when upload ended.
+	return w.conn.SetWriteDeadline(w.lastWrite.Add(w.idleTimeout))
+}
+
+func (w *tcpReplyWriter) idleState() (remaining time.Duration, writing bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.idleTimeout - time.Since(w.lastWrite), w.writing
+}
+
+// halfClose shuts down the write side and leaves reads open. Writers that
+// cannot half-close are closed outright so the peer still observes EOF.
+func halfClose(w io.Writer) error {
+	if cw, ok := w.(interface{ CloseWrite() error }); ok {
+		return cw.CloseWrite()
+	}
+	if c, ok := w.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
 }
 
 // Close stops the listener from accepting new connections, cancels all
@@ -264,15 +413,17 @@ func (tl *tunnelListener) Addr() net.Addr {
 // data frames to dataCh. Read and Write may be called from different
 // goroutines, but multiple concurrent Read callers are not supported.
 type tcpForwardConn struct {
-	stream    grpc.BidiStreamingClient[pb.TcpForwardFrame, pb.TcpForwardFrame]
-	streamCtx context.Context
-	cancel    context.CancelFunc
-	sendMu    sync.Mutex
-	dataCh    chan []byte
-	done      chan struct{}
-	errOnce   sync.Once
-	err       error
-	buf       []byte
+	stream      grpc.BidiStreamingClient[pb.TcpForwardFrame, pb.TcpForwardFrame]
+	streamCtx   context.Context
+	cancel      context.CancelFunc
+	sendMu      sync.Mutex
+	writeClosed bool
+	writeErr    error
+	dataCh      chan []byte
+	done        chan struct{}
+	errOnce     sync.Once
+	err         error
+	buf         []byte
 }
 
 func (c *tcpForwardConn) setErr(err error) {
@@ -333,6 +484,12 @@ func (c *tcpForwardConn) Read(p []byte) (int, error) {
 func (c *tcpForwardConn) Write(p []byte) (int, error) {
 	c.sendMu.Lock()
 	defer c.sendMu.Unlock()
+	if c.writeClosed {
+		if c.writeErr != nil {
+			return 0, c.writeErr
+		}
+		return 0, io.ErrClosedPipe
+	}
 	err := c.stream.Send(&pb.TcpForwardFrame{
 		Payload: &pb.TcpForwardFrame_Data{Data: p},
 	})
@@ -342,9 +499,25 @@ func (c *tcpForwardConn) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// CloseWrite half-closes the upload side. The reply path stays open.
+func (c *tcpForwardConn) CloseWrite() error {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	return c.closeSendLocked()
+}
+
+func (c *tcpForwardConn) closeSendLocked() error {
+	if c.writeClosed {
+		return c.writeErr
+	}
+	c.writeClosed = true
+	c.writeErr = c.stream.CloseSend()
+	return c.writeErr
+}
+
 func (c *tcpForwardConn) Close() error {
 	c.sendMu.Lock()
-	err := c.stream.CloseSend()
+	err := c.closeSendLocked()
 	c.sendMu.Unlock()
 	c.cancel()
 	<-c.done
