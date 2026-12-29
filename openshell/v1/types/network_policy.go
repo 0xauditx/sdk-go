@@ -77,6 +77,9 @@ type PolicyNetworkEndpoint struct {
 	// AllowUninspectedCredentials explicitly permits credential-bearing traffic
 	// on paths OpenShell cannot inspect or rewrite.
 	AllowUninspectedCredentials bool
+	// AllowPlaintextCredentials explicitly permits sending provider credentials
+	// to a plaintext HTTP upstream. The default requires verified upstream TLS.
+	AllowPlaintextCredentials bool
 	// ProviderCredentialed is gateway-derived provenance indicating that the
 	// endpoint belongs to an attached credentialed provider.
 	ProviderCredentialed bool

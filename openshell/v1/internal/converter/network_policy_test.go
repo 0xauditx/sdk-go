@@ -34,6 +34,7 @@ func TestNetworkPolicyRuleFromProto(t *testing.T) {
 				WebsocketCredentialRewrite:   true,
 				RequestBodyCredentialRewrite: false,
 				AllowUninspectedCredentials:  true,
+				AllowPlaintextCredentials:    true,
 				ProviderCredentialed:         true,
 				AdvisorProposed:              true,
 				CredentialSigning:            "sigv4",
@@ -113,6 +114,7 @@ func TestNetworkPolicyRuleFromProto(t *testing.T) {
 	assert.True(t, ep.WebsocketCredentialRewrite)
 	assert.False(t, ep.RequestBodyCredentialRewrite)
 	assert.True(t, ep.AllowUninspectedCredentials)
+	assert.True(t, ep.AllowPlaintextCredentials)
 	assert.True(t, ep.ProviderCredentialed)
 	assert.True(t, ep.AdvisorProposed)
 	assert.Equal(t, "sigv4", ep.CredentialSigning)
