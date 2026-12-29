@@ -628,6 +628,8 @@ func TestSandbox_AttachProvider(t *testing.T) {
 	assert.True(t, result.Attached)
 	assert.Equal(t, "test-sb", result.Sandbox.Name)
 	assert.Contains(t, result.Sandbox.Spec.Providers, "openai")
+	assert.NotEmpty(t, result.Receipt.ReceiptID)
+	assert.Equal(t, types.ProviderMutationKindAttach, result.Receipt.Kind)
 }
 
 func TestSandbox_AttachProvider_AlreadyAttached(t *testing.T) {
@@ -645,6 +647,7 @@ func TestSandbox_AttachProvider_AlreadyAttached(t *testing.T) {
 	result2, err := sc.AttachProvider(ctx, "default", "test-sb", "openai", result.Sandbox.ResourceVersion)
 	require.NoError(t, err)
 	assert.False(t, result2.Attached)
+	assert.NotEmpty(t, result2.Receipt.ReceiptID)
 }
 
 func TestSandbox_AttachProvider_SandboxNotFound(t *testing.T) {
@@ -670,6 +673,8 @@ func TestSandbox_DetachProvider(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, detach.Detached)
 	assert.NotContains(t, detach.Sandbox.Spec.Providers, "openai")
+	assert.NotEmpty(t, detach.Receipt.ReceiptID)
+	assert.Equal(t, types.ProviderMutationKindDetach, detach.Receipt.Kind)
 }
 
 func TestSandbox_DetachProvider_NotAttached(t *testing.T) {
@@ -682,6 +687,7 @@ func TestSandbox_DetachProvider_NotAttached(t *testing.T) {
 	result, err := sc.DetachProvider(ctx, "default", "test-sb", "openai", sb.ResourceVersion)
 	require.NoError(t, err)
 	assert.False(t, result.Detached)
+	assert.NotEmpty(t, result.Receipt.ReceiptID)
 }
 
 func TestSandbox_DetachProvider_SandboxNotFound(t *testing.T) {

@@ -228,9 +228,11 @@ result, err := client.Sandboxes().AttachProvider(ctx,
 fmt.Println(result.Attached) // true if newly attached
 ```
 
+`result.Receipt` records the change. Pass `result.Receipt.ReceiptID` to [`GetProviderStatus`](#getproviderstatus) to check whether it has reached the sandbox.
+
 ## DetachProvider
 
-Detaches a provider from a sandbox. Uses the same optimistic concurrency pattern as `AttachProvider`.
+Detaches a provider from a sandbox. Uses the same optimistic concurrency pattern as `AttachProvider`, and also returns a `Receipt`.
 
 ```go
 sb, _ := client.Sandboxes().Get(ctx, "default", "my-sandbox")
@@ -251,7 +253,7 @@ Reports whether a provider mutation has reached the sandbox. Pass the receipt ID
 status, err := client.Sandboxes().GetProviderStatus(ctx,
     "default", "my-sandbox",
     "openai",
-    receiptID,
+    result.Receipt.ReceiptID,
 )
 fmt.Println(status.State, status.Reason)
 ```

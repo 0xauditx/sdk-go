@@ -269,10 +269,14 @@ type SandboxCondition struct {
 type AttachProviderResult struct {
 	Sandbox  *Sandbox
 	Attached bool
+	// Receipt.ReceiptID is the receipt ID GetProviderStatus takes.
+	Receipt *ProviderMutationReceipt
 }
 
 // DetachProviderResult holds the result of detaching a provider from a sandbox.
 type DetachProviderResult struct {
 	Sandbox  *Sandbox
 	Detached bool
+	// Receipt.ReceiptID is the receipt ID GetProviderStatus takes.
+	Receipt *ProviderMutationReceipt
 }

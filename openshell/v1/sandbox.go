@@ -63,6 +63,9 @@ type AttachProviderResult = types.AttachProviderResult
 // DetachProviderResult holds the result of detaching a provider from a sandbox.
 type DetachProviderResult = types.DetachProviderResult
 
+// ProviderMutationReceipt records one persisted provider mutation.
+type ProviderMutationReceipt = types.ProviderMutationReceipt
+
 // ProviderReadinessStatus reports whether a provider mutation reached a sandbox.
 type ProviderReadinessStatus = types.ProviderReadinessStatus
 
