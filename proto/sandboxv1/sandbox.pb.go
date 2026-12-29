@@ -1125,8 +1125,13 @@ type NetworkEndpoint struct {
 	ForwardRequestId bool `protobuf:"varint,28,opt,name=forward_request_id,json=forwardRequestId,proto3" json:"forward_request_id,omitempty"`
 	// Send the supervisor request span's W3C trace context to this upstream.
 	ForwardTraceContext bool `protobuf:"varint,29,opt,name=forward_trace_context,json=forwardTraceContext,proto3" json:"forward_trace_context,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Explicitly permits sending provider credentials to this endpoint's
+	// upstream over plaintext HTTP.
+	// Defaults to false: the supervisor requires upstream TLS to deliver them.
+	// This is a security-sensitive escape hatch and must be explicitly approved.
+	AllowPlaintextCredentials bool `protobuf:"varint,30,opt,name=allow_plaintext_credentials,json=allowPlaintextCredentials,proto3" json:"allow_plaintext_credentials,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *NetworkEndpoint) Reset() {
@@ -1358,6 +1363,13 @@ func (x *NetworkEndpoint) GetForwardRequestId() bool {
 func (x *NetworkEndpoint) GetForwardTraceContext() bool {
 	if x != nil {
 		return x.ForwardTraceContext
+	}
+	return false
+}
+
+func (x *NetworkEndpoint) GetAllowPlaintextCredentials() bool {
+	if x != nil {
+		return x.AllowPlaintextCredentials
 	}
 	return false
 }
@@ -2937,7 +2949,7 @@ const file_sandbox_proto_rawDesc = "" +
 	"\ainclude\x18\x01 \x03(\tR\ainclude\x12\x18\n" +
 	"\aexclude\x18\x02 \x03(\tR\aexclude\"6\n" +
 	"\x18NetworkCredentialBinding\x12\x1a\n" +
-	"\bprovider\x18\x01 \x01(\tR\bprovider\"\xe9\f\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\"\xa9\r\n" +
 	"\x0fNetworkEndpoint\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x1a\n" +
@@ -2970,7 +2982,8 @@ const file_sandbox_proto_rawDesc = "" +
 	"\x15provider_credentialed\x18\x1a \x01(\bR\x14providerCredentialed\x12*\n" +
 	"\x11token_grant_owner\x18\x1b \x01(\tR\x0ftokenGrantOwner\x12,\n" +
 	"\x12forward_request_id\x18\x1c \x01(\bR\x10forwardRequestId\x122\n" +
-	"\x15forward_trace_context\x18\x1d \x01(\bR\x13forwardTraceContext\x1ar\n" +
+	"\x15forward_trace_context\x18\x1d \x01(\bR\x13forwardTraceContext\x12>\n" +
+	"\x1ballow_plaintext_credentials\x18\x1e \x01(\bR\x19allowPlaintextCredentials\x1ar\n" +
 	"\x1cGraphqlPersistedQueriesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12<\n" +
 	"\x05value\x18\x02 \x01(\v2&.openshell.sandbox.v1.GraphqlOperationR\x05value:\x028\x01\"\xd2\x01\n" +
