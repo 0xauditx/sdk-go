@@ -65,6 +65,9 @@
 // [ErrTokenLoad] message; an RPC whose deadline ends while it waits for the
 // renewal fails with DeadlineExceeded or Canceled instead.
 //
+// For mtls gateways, [NewClient] loads ca.crt, tls.crt and tls.key from the
+// mtls subdirectory, unless [WithTLS] is set.
+//
 // # Error Handling
 //
 // The package provides typed errors for precise failure classification:
