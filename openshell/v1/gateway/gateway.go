@@ -5,6 +5,7 @@ package gateway
 
 import (
 	"fmt"
+	"path/filepath"
 
 	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
 	"github.com/ai-openshell/sdk-go/openshell/v1/internal/options"
@@ -48,8 +49,8 @@ func NewClient(name string, opts ...ClientOption) (*v1.Client, error) {
 	// Apply TLS: caller override or auth-mode defaults.
 	if cc.tls != nil {
 		sdkCfg.TLS = cc.tls
-	} else if cfg.AuthMode == AuthModePlaintext {
-		sdkCfg.TLS = &types.TLSConfig{Insecure: true}
+	} else {
+		sdkCfg.TLS = defaultTLS(cfg)
 	}
 
 	sdkCfg.Timeout = cc.timeout
@@ -151,15 +152,32 @@ func ListGateways() ([]Info, error) {
 	return result, nil
 }
 
+// defaultTLS returns the TLS settings implied by a Config's AuthMode, or nil
+// to use the system roots.
+func defaultTLS(cfg *Config) *types.TLSConfig {
+	switch cfg.AuthMode {
+	case AuthModePlaintext:
+		return &types.TLSConfig{Insecure: true}
+
+	case AuthModeMTLS:
+		dir := filepath.Join(cfg.Dir, mtlsSubdir)
+		return &types.TLSConfig{
+			CAFile:   filepath.Join(dir, "ca.crt"),
+			CertFile: filepath.Join(dir, "tls.crt"),
+			KeyFile:  filepath.Join(dir, "tls.key"),
+		}
+
+	default:
+		return nil
+	}
+}
+
 // resolveAuthProvider maps a Config's AuthMode to an SDK AuthProvider.
 // Tokens are loaded lazily where possible. logger, which may be nil,
 // receives OIDC refresh failures that do not fail an RPC.
 func resolveAuthProvider(cfg *Config, logger types.Logger) (types.AuthProvider, error) {
 	switch cfg.AuthMode {
-	case AuthModeNone:
-		return v1.NoAuth(), nil
-
-	case AuthModePlaintext:
+	case AuthModeNone, AuthModePlaintext, AuthModeMTLS:
 		return v1.NoAuth(), nil
 
 	case AuthModeCloudflareJWT:
@@ -175,9 +193,6 @@ func resolveAuthProvider(cfg *Config, logger types.Logger) (types.AuthProvider, 
 			opts = append(opts, v1.WithLogger(logger))
 		}
 		return v1.RefreshableToken(newOIDCTokenSource(cfg, logger), opts...)
-
-	case AuthModeMTLS:
-		return nil, fmt.Errorf("%w: mtls is not yet supported; use WithAuth() to provide a custom auth provider", ErrUnsupportedAuthMode)
 
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnsupportedAuthMode, cfg.AuthMode)
