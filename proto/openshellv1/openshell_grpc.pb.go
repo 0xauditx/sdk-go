@@ -99,6 +99,7 @@ const (
 	OpenShell_PeerReportEndpointStatus_FullMethodName      = "/openshell.v1.OpenShell/PeerReportEndpointStatus"
 	OpenShell_PeerGetSandboxProviderStatus_FullMethodName  = "/openshell.v1.OpenShell/PeerGetSandboxProviderStatus"
 	OpenShell_PeerNotifyConfigUpdate_FullMethodName        = "/openshell.v1.OpenShell/PeerNotifyConfigUpdate"
+	OpenShell_PeerForwardSandboxRecord_FullMethodName      = "/openshell.v1.OpenShell/PeerForwardSandboxRecord"
 	OpenShell_WatchSandbox_FullMethodName                  = "/openshell.v1.OpenShell/WatchSandbox"
 	OpenShell_SubmitPolicyAnalysis_FullMethodName          = "/openshell.v1.OpenShell/SubmitPolicyAnalysis"
 	OpenShell_GetDraftPolicy_FullMethodName                = "/openshell.v1.OpenShell/GetDraftPolicy"
@@ -301,7 +302,10 @@ type OpenShellClient interface {
 	GetSandboxProviderAccessToken(ctx context.Context, in *GetSandboxProviderAccessTokenRequest, opts ...grpc.CallOption) (*GetSandboxProviderAccessTokenResponse, error)
 	// Fetch recent sandbox logs (one-shot).
 	GetSandboxLogs(ctx context.Context, in *GetSandboxLogsRequest, opts ...grpc.CallOption) (*GetSandboxLogsResponse, error)
-	// Push sandbox supervisor logs to the server (client-streaming).
+	// Deprecated: Do not use.
+	// Deprecated compatibility ingestion for supervisors that do not own log history.
+	// Removal is scheduled for OpenShell 0.2.0; see issue #6503.
+	// Upgrade gateways before supervisors; new supervisors do not use this RPC.
 	PushSandboxLogs(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[PushSandboxLogsRequest, PushSandboxLogsResponse], error)
 	// Persistent supervisor-to-gateway session (bidirectional streaming).
 	//
@@ -344,6 +348,9 @@ type OpenShellClient interface {
 	// Best-effort notification to the replica that owns a supervisor session.
 	// The receiver rebuilds snapshots from authoritative state.
 	PeerNotifyConfigUpdate(ctx context.Context, in *PeerNotifyConfigUpdateRequest, opts ...grpc.CallOption) (*PeerNotifyConfigUpdateResponse, error)
+	// Internal best-effort forwarding to the gateway owning a supervisor session.
+	// Success means queued on its control stream, not supervisor receipt or storage.
+	PeerForwardSandboxRecord(ctx context.Context, in *PeerForwardSandboxRecordRequest, opts ...grpc.CallOption) (*PeerForwardSandboxRecordResponse, error)
 	// Watch a sandbox and stream updates.
 	//
 	// This stream can include:
@@ -1081,6 +1088,7 @@ func (c *openShellClient) GetSandboxLogs(ctx context.Context, in *GetSandboxLogs
 	return out, nil
 }
 
+// Deprecated: Do not use.
 func (c *openShellClient) PushSandboxLogs(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[PushSandboxLogsRequest, PushSandboxLogsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &OpenShell_ServiceDesc.Streams[3], OpenShell_PushSandboxLogs_FullMethodName, cOpts...)
@@ -1187,6 +1195,16 @@ func (c *openShellClient) PeerNotifyConfigUpdate(ctx context.Context, in *PeerNo
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PeerNotifyConfigUpdateResponse)
 	err := c.cc.Invoke(ctx, OpenShell_PeerNotifyConfigUpdate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *openShellClient) PeerForwardSandboxRecord(ctx context.Context, in *PeerForwardSandboxRecordRequest, opts ...grpc.CallOption) (*PeerForwardSandboxRecordResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PeerForwardSandboxRecordResponse)
+	err := c.cc.Invoke(ctx, OpenShell_PeerForwardSandboxRecord_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1573,7 +1591,10 @@ type OpenShellServer interface {
 	GetSandboxProviderAccessToken(context.Context, *GetSandboxProviderAccessTokenRequest) (*GetSandboxProviderAccessTokenResponse, error)
 	// Fetch recent sandbox logs (one-shot).
 	GetSandboxLogs(context.Context, *GetSandboxLogsRequest) (*GetSandboxLogsResponse, error)
-	// Push sandbox supervisor logs to the server (client-streaming).
+	// Deprecated: Do not use.
+	// Deprecated compatibility ingestion for supervisors that do not own log history.
+	// Removal is scheduled for OpenShell 0.2.0; see issue #6503.
+	// Upgrade gateways before supervisors; new supervisors do not use this RPC.
 	PushSandboxLogs(grpc.ClientStreamingServer[PushSandboxLogsRequest, PushSandboxLogsResponse]) error
 	// Persistent supervisor-to-gateway session (bidirectional streaming).
 	//
@@ -1616,6 +1637,9 @@ type OpenShellServer interface {
 	// Best-effort notification to the replica that owns a supervisor session.
 	// The receiver rebuilds snapshots from authoritative state.
 	PeerNotifyConfigUpdate(context.Context, *PeerNotifyConfigUpdateRequest) (*PeerNotifyConfigUpdateResponse, error)
+	// Internal best-effort forwarding to the gateway owning a supervisor session.
+	// Success means queued on its control stream, not supervisor receipt or storage.
+	PeerForwardSandboxRecord(context.Context, *PeerForwardSandboxRecordRequest) (*PeerForwardSandboxRecordResponse, error)
 	// Watch a sandbox and stream updates.
 	//
 	// This stream can include:
@@ -1905,6 +1929,9 @@ func (UnimplementedOpenShellServer) PeerGetSandboxProviderStatus(context.Context
 }
 func (UnimplementedOpenShellServer) PeerNotifyConfigUpdate(context.Context, *PeerNotifyConfigUpdateRequest) (*PeerNotifyConfigUpdateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PeerNotifyConfigUpdate not implemented")
+}
+func (UnimplementedOpenShellServer) PeerForwardSandboxRecord(context.Context, *PeerForwardSandboxRecordRequest) (*PeerForwardSandboxRecordResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PeerForwardSandboxRecord not implemented")
 }
 func (UnimplementedOpenShellServer) WatchSandbox(*WatchSandboxRequest, grpc.ServerStreamingServer[SandboxStreamEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchSandbox not implemented")
@@ -3279,6 +3306,24 @@ func _OpenShell_PeerNotifyConfigUpdate_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _OpenShell_PeerForwardSandboxRecord_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PeerForwardSandboxRecordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OpenShellServer).PeerForwardSandboxRecord(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: OpenShell_PeerForwardSandboxRecord_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OpenShellServer).PeerForwardSandboxRecord(ctx, req.(*PeerForwardSandboxRecordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _OpenShell_WatchSandbox_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(WatchSandboxRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -3896,6 +3941,10 @@ var OpenShell_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PeerNotifyConfigUpdate",
 			Handler:    _OpenShell_PeerNotifyConfigUpdate_Handler,
+		},
+		{
+			MethodName: "PeerForwardSandboxRecord",
+			Handler:    _OpenShell_PeerForwardSandboxRecord_Handler,
 		},
 		{
 			MethodName: "SubmitPolicyAnalysis",
