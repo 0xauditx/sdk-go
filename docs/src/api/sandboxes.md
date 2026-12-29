@@ -119,6 +119,53 @@ config, and may require referenced platform objects to carry approval labels.
 Those are operator-side settings; a rejected request surfaces as
 `FailedPrecondition`.
 
+## Stage a local rootfs tar archive
+
+`client.SandboxRootfsTarStaging().BeginRootfsTarStaging` allocates a slot on
+the gateway for an active, named workspace. The RPC requires a bearer token
+with `sandbox:write` and at least the workspace `user` role. The active
+compute driver must support rootfs tar staging.
+
+Pass the archive's base file name and size in bytes.
+
+```go
+slot, err := client.SandboxRootfsTarStaging().BeginRootfsTarStaging(
+    ctx, workspace, archiveName, archiveSize,
+)
+if err != nil {
+    return err
+}
+```
+
+The caller must share the gateway's filesystem and have permission to write to
+`slot.UploadPath`, an absolute path on the gateway host. Write the archive
+there before `slot.ExpiresAt` and respect `slot.MaxBytes`. A zero
+`MaxBytes` means the driver imposes no archive size limit. The RPC allocates
+the slot, and the caller writes the archive separately.
+
+After writing the archive, use `Sandboxes().Create` in the same workspace
+with the same caller identity. Put the opaque, single-use token under
+`rootfs_tar_staging_token` in the active driver's config. This example uses
+the VM driver.
+
+```go
+_, err = client.Sandboxes().Create(ctx, workspace, sandboxName, &v1.SandboxSpec{
+    Template: &v1.SandboxTemplate{
+        DriverConfig: map[string]any{
+            "vm": map[string]any{
+                "rootfs_tar_staging_token": slot.StagingToken,
+            },
+        },
+    },
+})
+if err != nil {
+    return err
+}
+```
+
+The SDK's configured retries skip staging allocation. A request that times out
+can still have allocated a slot, so a new call can allocate another one.
+
 ## Get
 
 Retrieves a sandbox by name.
@@ -242,6 +289,21 @@ result, err := client.Sandboxes().DetachProvider(ctx,
 )
 fmt.Println(result.Detached) // true if actually detached
 ```
+
+## GetProviderStatus
+
+Reports whether a provider mutation has reached the sandbox. Pass the receipt ID of the mutation to inspect. An empty receipt ID reads the current state of the provider, and the gateway records an observe receipt. `State` is one of `persisted`, `pending`, `ready`, `withheld`, `revoked`, `failed`, `superseded`, or `unknown` (a value this SDK does not know), and `Reason` explains a state that is not ready.
+
+```go
+status, err := client.Sandboxes().GetProviderStatus(ctx,
+    "default", "my-sandbox",
+    "openai",
+    receiptID,
+)
+fmt.Println(status.State, status.Reason)
+```
+
+The fake client reports an attached provider as `ready` and any other as `revoked`.
 
 ## ListProviders
 

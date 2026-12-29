@@ -63,6 +63,20 @@ type AttachProviderResult = types.AttachProviderResult
 // DetachProviderResult holds the result of detaching a provider from a sandbox.
 type DetachProviderResult = types.DetachProviderResult
 
+// ProviderReadinessStatus reports whether a provider mutation reached a sandbox.
+type ProviderReadinessStatus = types.ProviderReadinessStatus
+
+// ProviderReadinessState values.
+const (
+	ProviderReadinessStatePersisted  = types.ProviderReadinessStatePersisted
+	ProviderReadinessStatePending    = types.ProviderReadinessStatePending
+	ProviderReadinessStateReady      = types.ProviderReadinessStateReady
+	ProviderReadinessStateWithheld   = types.ProviderReadinessStateWithheld
+	ProviderReadinessStateRevoked    = types.ProviderReadinessStateRevoked
+	ProviderReadinessStateFailed     = types.ProviderReadinessStateFailed
+	ProviderReadinessStateSuperseded = types.ProviderReadinessStateSuperseded
+)
+
 // LogLine represents a single log entry from a sandbox.
 type LogLine = types.LogLine
 
@@ -111,6 +125,10 @@ type SandboxInterface interface {
 	Delete(ctx context.Context, workspace, name string, opts ...DeleteOptions) (*DeletionResult, error)
 	AttachProvider(ctx context.Context, workspace, sandboxName, providerName string, expectedResourceVersion uint64) (*AttachProviderResult, error)
 	DetachProvider(ctx context.Context, workspace, sandboxName, providerName string, expectedResourceVersion uint64) (*DetachProviderResult, error)
+	// GetProviderStatus reports whether the provider mutation named by
+	// receiptID has reached the sandbox. An empty receiptID reads the current
+	// state of providerName, and the gateway records an observe receipt.
+	GetProviderStatus(ctx context.Context, workspace, sandboxName, providerName, receiptID string) (*ProviderReadinessStatus, error)
 	// ListProviders returns a lazy pager over providers attached to a sandbox.
 	ListProviders(workspace, sandboxName string, opts ...ListOptions) (*Pager[*Provider], error)
 	// ListAllProviders exhausts ListProviders for callers that need every provider.
@@ -137,6 +155,18 @@ type SandboxLogsWatchInterface interface {
 	// WatchLogs streams a sandbox's log lines and platform events with
 	// loss-aware resume. See sandboxClient.WatchLogs for the full contract.
 	WatchLogs(ctx context.Context, workspace, name string, opts ...WatchLogsOptions) (WatchInterface[*WatchLogEvent], error)
+}
+
+// RootfsTarStaging describes a gateway-issued staging slot for a local rootfs tar archive.
+type RootfsTarStaging = types.RootfsTarStaging
+
+// SandboxRootfsTarStagingInterface allocates staging slots for sandbox creation.
+type SandboxRootfsTarStagingInterface interface {
+	// BeginRootfsTarStaging allocates a slot in a named workspace. fileName is
+	// the archive's base name, and sizeBytes is its size in bytes. The caller
+	// writes the archive to the returned path on the gateway's filesystem.
+	// SDK retry policies do not replay this mutation.
+	BeginRootfsTarStaging(ctx context.Context, workspace, fileName string, sizeBytes uint64) (*RootfsTarStaging, error)
 }
 
 // SandboxTemplateCreateInterface defines additive sandbox creation from named

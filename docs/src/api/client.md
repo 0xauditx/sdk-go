@@ -14,6 +14,7 @@ for each resource domain and manages the underlying gRPC connection. The
 | `Sandboxes()` | `SandboxInterface` | Sandbox lifecycle management |
 | `SandboxUpdates()` | `SandboxUpdatesInterface` | [Update stopped sandboxes](sandbox-updates.md) (concrete client) |
 | `SandboxTemplates()` | `SandboxTemplateInterface` | Reusable sandbox template management |
+| `SandboxRootfsTarStaging()` | `SandboxRootfsTarStagingInterface` | [Local rootfs tar staging](sandboxes.md#stage-a-local-rootfs-tar-archive) (concrete client) |
 | `Providers()` | `ProviderInterface` | Provider CRUD and idempotent ensure |
 | `Secrets()` | `SecretInterface` | Workspace secret metadata listing and updates |
 | `Services()` | `ServiceInterface` | Service exposure and management |
@@ -138,13 +139,16 @@ Diagnostics exclude bodies, authentication metadata, credentials and raw server
 error text. Nil logger disables this facility. Stream lifecycle diagnostics and
 global gRPC logging are outside this contract.
 
-`Config.Logger` does not reach token refresh. `RefreshableToken` logs its
-stale-token warnings only through its own `WithLogger` option, so pass the logger
-there as well:
+When you pass an auth provider to `v1.NewClient`, it controls its own logging.
+For a `RefreshableToken` provider, pass the logger to `v1.WithLogger` to receive
+stale-token warnings:
 
 ```go
 auth, err := v1.RefreshableToken(tokenSource, v1.WithLogger(logger))
 ```
+
+For automatically configured OIDC auth, [`gateway.WithLogger`](gateway.md#clientoption)
+also receives token renewal errors.
 
 ## Testing
 

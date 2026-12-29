@@ -62,6 +62,18 @@ func (s *sandboxClient) Create(ctx context.Context, workspace, name string, spec
 	return sandbox, nil
 }
 
+func (s *sandboxClient) BeginRootfsTarStaging(ctx context.Context, workspace, fileName string, sizeBytes uint64) (*RootfsTarStaging, error) {
+	resp, err := s.client.BeginRootfsTarStaging(ctx, &pb.BeginRootfsTarStagingRequest{
+		WorkspaceScope: namedWorkspaceScope(workspace),
+		FileName:       fileName,
+		SizeBytes:      sizeBytes,
+	})
+	if err != nil {
+		return nil, converter.FromGRPCError(err)
+	}
+	return converter.RootfsTarStagingFromProto(resp), nil
+}
+
 func (s *sandboxClient) CreateFromTemplate(ctx context.Context, workspace, name, templateName string, spec *SandboxSpec, opts ...CreateOption) (*Sandbox, error) {
 	if templateName == "" {
 		return nil, &StatusError{Code: ErrorInvalidArgument, Message: "template name is required"}
@@ -286,6 +298,19 @@ func (s *sandboxClient) DetachProvider(ctx context.Context, workspace, sandboxNa
 		Sandbox:  converter.SandboxFromProto(resp.GetSandbox()),
 		Detached: resp.GetDetached(),
 	}, nil
+}
+
+func (s *sandboxClient) GetProviderStatus(ctx context.Context, workspace, sandboxName, providerName, receiptID string) (*ProviderReadinessStatus, error) {
+	resp, err := s.client.GetSandboxProviderStatus(ctx, &pb.GetSandboxProviderStatusRequest{
+		Sandbox:        sandboxName,
+		Provider:       providerName,
+		ReceiptId:      receiptID,
+		WorkspaceScope: namedWorkspaceScope(workspace),
+	})
+	if err != nil {
+		return nil, converter.FromGRPCError(err)
+	}
+	return converter.ProviderReadinessStatusFromProto(resp.GetStatus()), nil
 }
 
 func (s *sandboxClient) ListProviders(workspace, sandboxName string, opts ...ListOptions) (*Pager[*Provider], error) {

@@ -25,6 +25,8 @@ func RefreshStrategyFromProto(s pb.ProviderCredentialRefreshStrategy) types.Refr
 		return types.RefreshStrategyGoogleServiceAccountJWT
 	case pb.ProviderCredentialRefreshStrategy_PROVIDER_CREDENTIAL_REFRESH_STRATEGY_AWS_STS_ASSUME_ROLE:
 		return types.RefreshStrategyAWSStsAssumeRole
+	case pb.ProviderCredentialRefreshStrategy_PROVIDER_CREDENTIAL_REFRESH_STRATEGY_GITHUB_APP_INSTALLATION:
+		return types.RefreshStrategyGitHubAppInstallation
 	default:
 		return types.RefreshStrategy("")
 	}
@@ -63,6 +65,8 @@ func RefreshStrategyToProto(s types.RefreshStrategy) pb.ProviderCredentialRefres
 		return pb.ProviderCredentialRefreshStrategy_PROVIDER_CREDENTIAL_REFRESH_STRATEGY_GOOGLE_SERVICE_ACCOUNT_JWT
 	case types.RefreshStrategyAWSStsAssumeRole:
 		return pb.ProviderCredentialRefreshStrategy_PROVIDER_CREDENTIAL_REFRESH_STRATEGY_AWS_STS_ASSUME_ROLE
+	case types.RefreshStrategyGitHubAppInstallation:
+		return pb.ProviderCredentialRefreshStrategy_PROVIDER_CREDENTIAL_REFRESH_STRATEGY_GITHUB_APP_INSTALLATION
 	default:
 		return pb.ProviderCredentialRefreshStrategy_PROVIDER_CREDENTIAL_REFRESH_STRATEGY_UNSPECIFIED
 	}
@@ -89,13 +93,14 @@ func RefreshStatusFromProto(s *pb.ProviderCredentialRefreshStatus) *types.Refres
 		FailureCode:          s.GetFailureCode(),
 		ProviderErrorSubtype: s.GetProviderErrorSubtype(),
 		LastErrorAt:          TimeFromProto(s.GetLastErrorTime()),
+		MaterialSecrets:      CopyStringMap(s.GetMaterialSecrets()),
 	}
 }
 
 // --- RefreshConfig ---
 
 // RefreshConfigToProto converts an SDK RefreshConfig to a proto ConfigureProviderRefreshRequest.
-// Material and SecretMaterialKeys are deep-copied.
+// Material, SecretMaterialKeys and MaterialSecrets are deep-copied.
 func RefreshConfigToProto(c *types.RefreshConfig) *pb.ConfigureProviderRefreshRequest {
 	if c == nil {
 		return nil
@@ -107,6 +112,7 @@ func RefreshConfigToProto(c *types.RefreshConfig) *pb.ConfigureProviderRefreshRe
 		Strategy:           RefreshStrategyToProto(c.Strategy),
 		Material:           CopyStringMap(c.Material),
 		SecretMaterialKeys: CopyStringSlice(c.SecretMaterialKeys),
+		MaterialSecrets:    CopyStringMap(c.MaterialSecrets),
 	}
 
 	if c.ExpiresAt != nil {
