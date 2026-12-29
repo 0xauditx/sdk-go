@@ -285,6 +285,7 @@ func (s *sandboxClient) AttachProvider(ctx context.Context, workspace, sandboxNa
 	return &AttachProviderResult{
 		Sandbox:  converter.SandboxFromProto(resp.GetSandbox()),
 		Attached: resp.GetAttached(),
+		Receipt:  converter.ProviderMutationReceiptFromProto(resp.GetReceipt()),
 	}, nil
 }
 
@@ -301,6 +302,7 @@ func (s *sandboxClient) DetachProvider(ctx context.Context, workspace, sandboxNa
 	return &DetachProviderResult{
 		Sandbox:  converter.SandboxFromProto(resp.GetSandbox()),
 		Detached: resp.GetDetached(),
+		Receipt:  converter.ProviderMutationReceiptFromProto(resp.GetReceipt()),
 	}, nil
 }
 

@@ -801,6 +801,15 @@ func (w *terminalWatcher) Stop() {
 	})
 }
 
+func newProviderReceipt(kind types.ProviderMutationKind, workspace, sandboxName, providerName string) *types.ProviderMutationReceipt {
+	return &types.ProviderMutationReceipt{
+		ReceiptID: fmt.Sprintf("%s-%s-%s-%d", kind, sandboxName, providerName, time.Now().UnixNano()),
+		Provider:  providerName,
+		Workspace: workspace,
+		Kind:      kind,
+	}
+}
+
 // AttachProvider adds a provider name to the sandbox's Spec.Providers list.
 // If the provider is already attached, Attached is false (idempotent).
 // The sandbox's ResourceVersion is incremented and a MODIFIED event is
@@ -821,6 +830,7 @@ func (c *fakeSandboxClient) AttachProvider(_ context.Context, workspace, sandbox
 			return &types.AttachProviderResult{
 				Sandbox:  sb,
 				Attached: false,
+				Receipt:  newProviderReceipt(types.ProviderMutationKindAttach, workspace, sandboxName, providerName),
 			}, nil
 		}
 	}
@@ -841,6 +851,7 @@ func (c *fakeSandboxClient) AttachProvider(_ context.Context, workspace, sandbox
 	return &types.AttachProviderResult{
 		Sandbox:  updated,
 		Attached: true,
+		Receipt:  newProviderReceipt(types.ProviderMutationKindAttach, workspace, sandboxName, providerName),
 	}, nil
 }
 
@@ -873,6 +884,7 @@ func (c *fakeSandboxClient) DetachProvider(_ context.Context, workspace, sandbox
 		return &types.DetachProviderResult{
 			Sandbox:  sb,
 			Detached: false,
+			Receipt:  newProviderReceipt(types.ProviderMutationKindDetach, workspace, sandboxName, providerName),
 		}, nil
 	}
 
@@ -892,6 +904,7 @@ func (c *fakeSandboxClient) DetachProvider(_ context.Context, workspace, sandbox
 	return &types.DetachProviderResult{
 		Sandbox:  updated,
 		Detached: true,
+		Receipt:  newProviderReceipt(types.ProviderMutationKindDetach, workspace, sandboxName, providerName),
 	}, nil
 }
 
@@ -910,8 +923,7 @@ func (c *fakeSandboxClient) GetProviderStatus(_ context.Context, workspace, sand
 
 	receipt := &types.ProviderMutationReceipt{ReceiptID: receiptID, Provider: providerName, Workspace: workspace}
 	if receiptID == "" {
-		receipt.ReceiptID = fmt.Sprintf("observe-%s-%s-%d", sandboxName, providerName, time.Now().UnixNano())
-		receipt.Kind = types.ProviderMutationKindObserve
+		receipt = newProviderReceipt(types.ProviderMutationKindObserve, workspace, sandboxName, providerName)
 	}
 	state := types.ProviderReadinessStateRevoked
 	if slices.Contains(sb.Spec.Providers, providerName) {

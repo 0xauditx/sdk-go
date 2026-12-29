@@ -13,7 +13,7 @@ func ProviderReadinessStatusFromProto(s *pb.ProviderReadinessStatus) *types.Prov
 		return nil
 	}
 	return &types.ProviderReadinessStatus{
-		Receipt:           providerMutationReceiptFromProto(s.GetReceipt()),
+		Receipt:           ProviderMutationReceiptFromProto(s.GetReceipt()),
 		State:             providerReadinessStateFromProto(s.GetState()),
 		Reason:            providerReadinessReasonFromProto(s.GetReason()),
 		Observed:          providerReadinessObservationFromProto(s.GetObserved()),
@@ -24,7 +24,8 @@ func ProviderReadinessStatusFromProto(s *pb.ProviderReadinessStatus) *types.Prov
 	}
 }
 
-func providerMutationReceiptFromProto(r *pb.ProviderMutationReceipt) *types.ProviderMutationReceipt {
+// ProviderMutationReceiptFromProto converts a proto ProviderMutationReceipt.
+func ProviderMutationReceiptFromProto(r *pb.ProviderMutationReceipt) *types.ProviderMutationReceipt {
 	if r == nil {
 		return nil
 	}

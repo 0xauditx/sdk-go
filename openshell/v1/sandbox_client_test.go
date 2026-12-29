@@ -236,7 +236,7 @@ func (s *mockSandboxServer) AttachSandboxProvider(_ context.Context, req *pb.Att
 		return nil, status.Errorf(codes.NotFound, "sandbox %q not found", name)
 	}
 	sb.Spec.Providers = append(sb.Spec.Providers, req.GetProvider())
-	return &pb.AttachSandboxProviderResponse{Sandbox: sb, Attached: true}, nil
+	return &pb.AttachSandboxProviderResponse{Sandbox: sb, Attached: true, Receipt: &pb.ProviderMutationReceipt{ReceiptId: "attach-1"}}, nil
 }
 
 func (s *mockSandboxServer) GetSandboxProviderStatus(_ context.Context, req *pb.GetSandboxProviderStatusRequest) (*pb.GetSandboxProviderStatusResponse, error) {
@@ -260,7 +260,7 @@ func (s *mockSandboxServer) DetachSandboxProvider(_ context.Context, req *pb.Det
 	if !ok {
 		return nil, status.Errorf(codes.NotFound, "sandbox %q not found", name)
 	}
-	return &pb.DetachSandboxProviderResponse{Sandbox: sb, Detached: true}, nil
+	return &pb.DetachSandboxProviderResponse{Sandbox: sb, Detached: true, Receipt: &pb.ProviderMutationReceipt{ReceiptId: "detach-1"}}, nil
 }
 
 func (s *mockSandboxServer) ListSandboxProviders(_ context.Context, req *pb.ListSandboxProvidersRequest) (*pb.ListSandboxProvidersResponse, error) {
@@ -797,6 +797,8 @@ func TestSandboxAttachProvider(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.True(t, result.Attached)
+	require.NotNil(t, result.Receipt)
+	assert.Equal(t, "attach-1", result.Receipt.ReceiptID)
 	require.NotNil(t, result.Sandbox)
 	assert.Equal(t, "my-sb", result.Sandbox.Name)
 }
@@ -839,6 +841,8 @@ func TestSandboxDetachProvider(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.True(t, result.Detached)
+	require.NotNil(t, result.Receipt)
+	assert.Equal(t, "detach-1", result.Receipt.ReceiptID)
 	require.NotNil(t, result.Sandbox)
 	assert.Equal(t, "my-sb", result.Sandbox.Name)
 }
